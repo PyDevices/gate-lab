@@ -1,0 +1,17 @@
+name: PatchTest
+on: workflow_dispatch
+permissions:
+  checks: write
+jobs:
+  t:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -x
+          id=$(gh api -X POST repos/$GITHUB_REPOSITORY/check-runs -f name=patch-probe -f head_sha=$GITHUB_SHA -f status=in_progress --jq .id)
+          gh api -X PATCH repos/$GITHUB_REPOSITORY/check-runs/$id -f status=completed -f conclusion=failure --jq '[.status,.conclusion]'
+          gh api -X PATCH repos/$GITHUB_REPOSITORY/check-runs/$id -f status=in_progress --jq '[.status,.conclusion]' || echo "completed->in_progress REFUSED"
+          gh api -X PATCH repos/$GITHUB_REPOSITORY/check-runs/$id -f status=completed -f conclusion=success --jq '[.status,.conclusion]' || echo "completed->completed(new conclusion) REFUSED"
+          gh api repos/$GITHUB_REPOSITORY/check-runs/$id --jq '[.status,.conclusion]'
