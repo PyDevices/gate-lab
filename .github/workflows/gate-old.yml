@@ -1,0 +1,17 @@
+name: GateOld
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+permissions:
+  actions: read
+  checks: read
+  statuses: read
+  contents: read
+concurrency:
+  group: gate-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  gate:
+    uses: ./.github/workflows/reusable-gate-old.yml
+    with:
+      runs-on: ${{ vars.LAB_RUNNER || 'ubuntu-latest' }}

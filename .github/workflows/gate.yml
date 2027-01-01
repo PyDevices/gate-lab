@@ -1,0 +1,28 @@
+name: Gate
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+  push:
+    branches: [main]
+  merge_group:
+  workflow_run:
+    workflows: ["*"]
+    types: [completed]
+  status:
+  schedule:
+    - cron: "17 * * * *"
+permissions:
+  actions: read
+  checks: write
+  statuses: read
+  contents: read
+  pull-requests: read
+concurrency:
+  group: gate-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || (github.event_name == 'status' && github.event.sha) || github.sha }}
+  cancel-in-progress: false
+jobs:
+  gate:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.name != 'Gate'
+    uses: ./.github/workflows/reusable-gate.yml
+    with:
+      runs-on: ${{ vars.LAB_RUNNER || 'ubuntu-latest' }}

@@ -1,0 +1,9 @@
+name: Docs
+on:
+  pull_request:
+    paths: ["docs/**"]
+jobs:
+  build:
+    runs-on: ${{ vars.LAB_RUNNER && fromJSON(vars.LAB_RUNNER) || 'ubuntu-latest' }}
+    steps:
+      - run: sleep 5

@@ -1,0 +1,13 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  test:
+    runs-on: ${{ vars.LAB_RUNNER && fromJSON(vars.LAB_RUNNER) || 'ubuntu-latest' }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          n=$(cat lab/sleep 2>/dev/null || echo 5); echo sleeping $n; sleep $n
+          if grep -q fail lab/verdict 2>/dev/null; then echo "lab says fail"; exit 1; fi

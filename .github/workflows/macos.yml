@@ -1,0 +1,10 @@
+name: Mac
+on:
+  pull_request:
+    paths: ["lab/macos"]
+jobs:
+  macos-test:
+    runs-on: ${{ vars.LAB_RUNNER && fromJSON(vars.LAB_RUNNER) || 'ubuntu-latest' }}
+    steps:
+      - run: |
+          n=$(cat lab/macos); echo "sleeping $n"; sleep $n; echo failing; exit 1
