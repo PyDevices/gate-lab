@@ -1,0 +1,15 @@
+name: ProbeB
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  actions: read
+  checks: write
+  statuses: read
+  contents: read
+  pull-requests: read
+jobs:
+  gate:
+    uses: ./.github/workflows/reusable-gate.yml
+    with:
+      runs-on: ${{ vars.LAB_RUNNER || 'ubuntu-latest' }}

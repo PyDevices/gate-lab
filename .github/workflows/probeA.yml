@@ -1,0 +1,14 @@
+name: ProbeA
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened]
+permissions:
+  actions: read
+  checks: write
+  statuses: read
+  contents: read
+  pull-requests: read
+jobs:
+  x:
+    runs-on: ubuntu-latest
+    steps: [{run: echo hi}]
