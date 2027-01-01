@@ -6,5 +6,6 @@ jobs:
   macos-test:
     runs-on: ${{ vars.LAB_RUNNER && fromJSON(vars.LAB_RUNNER) || 'ubuntu-latest' }}
     steps:
+      - uses: actions/checkout@v4
       - run: |
           n=$(cat lab/macos); echo "sleeping $n"; sleep $n; echo failing; exit 1
