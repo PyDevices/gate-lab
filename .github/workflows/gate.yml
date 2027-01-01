@@ -9,6 +9,10 @@ on:
     workflows: ["*"]
     types: [requested, completed]
   status:
+  check_run:
+    types: [created]
+  check_suite:
+    types: [requested, rerequested]
   schedule:
     - cron: "17 * * * *"
 permissions:
