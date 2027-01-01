@@ -16,7 +16,7 @@ name: Reusable gate
 # success. A commit with no other checks passes. It ignores its own names, any
 # check or job with "macos" in its name, and skipped or neutral results. A
 # scheduled run re-evaluates open pull requests and the default branch, in case
-# # an event was missed, or a fork's pull request whose read-only token couldn't
+# an event was missed, or a fork's pull request whose read-only token couldn't
 # post. Re-running a finished workflow raises no event, so the gate keeps its
 # last result until that workflow completes again. It never checks out code.
 # The caller decides the triggers (see docs/reference/workflows.md).
@@ -65,7 +65,8 @@ jobs:
           cap = int(os.environ.get("SETTLE_SECONDS", "90"))
           BAD = {"failure", "cancelled", "timed_out", "action_required", "startup_failure"}
           IGNORED = {"skipped", "neutral"}
-          OWN = {"gate / gate", "gate / evaluate", "gate", "evaluate"}
+          # Only this workflow's own two names: a job elsewhere called `gate` still counts.
+          OWN = {"gate / gate", "gate / evaluate"}
           GATE = "gate / gate"
           ACTIVE_RUN = {"queued", "in_progress", "waiting", "requested", "pending"}
 
@@ -146,7 +147,12 @@ jobs:
               return "success", f"{len(now)} other checks finished and none failed."
 
 
+          def stamp():
+              return time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+
+
           def evaluate(sha):
+              seen_at = stamp()
               now = snapshot(sha)
               state, text = verdict(now)
               if state == "success":
@@ -154,6 +160,7 @@ jobs:
                   deadline = time.time() + cap
                   while True:
                       time.sleep(poll)
+                      seen_at = stamp()
                       again = snapshot(sha)
                       if again == now:
                           break
@@ -165,11 +172,11 @@ jobs:
                           state, text = "in_progress", "Checks were still changing after the settle window."
                           break
               print(f"{sha[:8]}: {state}. {text}", flush=True)
-              post(sha, state, text)
+              post(sha, state, text, seen_at)
 
 
           def latest_gate(sha):
-              out = json.loads(gh(f"repos/{repo}/commits/{sha}/check-runs?filter=latest&per_page=100"))
+              out = json.loads(gh(f"repos/{repo}/commits/{sha}/check-runs?check_name=gate%20%2F%20gate&filter=latest&per_page=100"))
               mine = [r for r in out["check_runs"] if r["name"] == GATE
                       and r["app"]["slug"] == "github-actions"]
               return max(mine, key=lambda r: r["id"]) if mine else None
@@ -188,22 +195,28 @@ jobs:
                   print("Couldn't post with this token; a later evaluation will.", flush=True)
 
 
-          def post(sha, state, text):
-              """A completed check run can be patched to another conclusion, but
-              not back to in_progress (the API ignores that), so a return to
-              in_progress is a new run."""
+          def post(sha, state, text, seen_at):
+              """Evaluations of one commit can run side by side, so each verdict
+              carries the time of the snapshot it came from, and one older than
+              the posted verdict is dropped. A completed check run can be
+              patched to another conclusion, but not back to in_progress (the
+              API ignores that), so a return to in_progress is a new run."""
               old = latest_gate(sha)
-              if state_of(old) == state:
+              if old is not None and (old["completed_at"] or old["started_at"]) > seen_at:
+                  print("A newer evaluation has posted; keeping its verdict.", flush=True)
+                  return
+              if state_of(old) == state and state == "in_progress":
                   return
               out = {"title": state.replace("_", " "), "summary": text[:60000]}
               if state == "in_progress" or old is None:
-                  body = {"name": GATE, "head_sha": sha, "output": out,
+                  body = {"name": GATE, "head_sha": sha, "output": out, "started_at": seen_at,
                           "status": "in_progress" if state == "in_progress" else "completed"}
                   if state != "in_progress":
-                      body["conclusion"] = state
+                      body["conclusion"], body["completed_at"] = state, seen_at
                   send("-X", "POST", f"repos/{repo}/check-runs", "--input", "-", body=json.dumps(body))
               else:
-                  body = {"status": "completed", "conclusion": state, "output": out}
+                  body = {"status": "completed", "conclusion": state, "output": out,
+                          "completed_at": seen_at}
                   send("-X", "PATCH", f"repos/{repo}/check-runs/{old['id']}", "--input", "-", body=json.dumps(body))
 
 
