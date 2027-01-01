@@ -165,24 +165,36 @@ jobs:
               post(sha, state, text)
 
 
-          def latest_state(sha):
+          def latest_gate(sha):
               out = json.loads(gh(f"repos/{repo}/commits/{sha}/check-runs?filter=latest&per_page=100"))
               mine = [r for r in out["check_runs"] if r["name"] == GATE
                       and r["app"]["slug"] == "github-actions"]
-              if not mine:
+              return max(mine, key=lambda r: r["id"]) if mine else None
+
+
+          def state_of(run):
+              if run is None:
                   return None
-              r = max(mine, key=lambda r: r["id"])
-              return r["conclusion"] if r["status"] == "completed" else r["status"]
+              return run["conclusion"] if run["status"] == "completed" else run["status"]
 
 
           def post(sha, state, text):
-              if latest_state(sha) == state:
+              """A completed check run can be patched to another conclusion, but
+              not back to in_progress (the API ignores that), so a return to
+              in_progress is a new run."""
+              old = latest_gate(sha)
+              if state_of(old) == state:
                   return
-              body = {"name": GATE, "head_sha": sha, "status": "in_progress" if state == "in_progress" else "completed",
-                      "output": {"title": state.replace("_", " "), "summary": text[:60000]}}
-              if state != "in_progress":
-                  body["conclusion"] = state
-              gh("-X", "POST", f"repos/{repo}/check-runs", "--input", "-", body=json.dumps(body))
+              out = {"title": state.replace("_", " "), "summary": text[:60000]}
+              if state == "in_progress" or old is None:
+                  body = {"name": GATE, "head_sha": sha, "output": out,
+                          "status": "in_progress" if state == "in_progress" else "completed"}
+                  if state != "in_progress":
+                      body["conclusion"] = state
+                  gh("-X", "POST", f"repos/{repo}/check-runs", "--input", "-", body=json.dumps(body))
+              else:
+                  body = {"status": "completed", "conclusion": state, "output": out}
+                  gh("-X", "PATCH", f"repos/{repo}/check-runs/{old['id']}", "--input", "-", body=json.dumps(body))
 
 
           def targets():
@@ -194,7 +206,7 @@ jobs:
               for page in pages(f"repos/{repo}/pulls?state=open&per_page=100"):
                   shas += [p["head"]["sha"] for p in page]
               head = json.loads(gh(f"repos/{repo}/commits/{os.environ['DEFAULT_BRANCH']}"))["sha"]
-              if latest_state(head) in (None, "in_progress"):
+              if state_of(latest_gate(head)) in (None, "in_progress"):
                   shas.append(head)
               return list(dict.fromkeys(shas))
 
