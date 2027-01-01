@@ -7,7 +7,7 @@ on:
   merge_group:
   workflow_run:
     workflows: ["*"]
-    types: [completed]
+    types: [requested, completed]
   status:
   schedule:
     - cron: "17 * * * *"
