@@ -17,9 +17,6 @@ permissions:
   statuses: read
   contents: read
   pull-requests: read
-concurrency:
-  group: gate-${{ github.event.pull_request.head.sha || github.event.workflow_run.head_sha || (github.event_name == 'status' && github.event.sha) || github.sha }}
-  cancel-in-progress: false
 jobs:
   gate:
     if: github.event_name != 'workflow_run' || github.event.workflow_run.name != 'Gate'
